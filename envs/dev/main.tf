@@ -39,3 +39,19 @@ resource "azurerm_resource_group" "main" {
   location = "uksouth"
   tags     = local.tags
 }
+
+module "network" {
+  source = "../../modules/network"
+
+  workload            = "portal"
+  env                 = "dev"
+  region_code         = "uks"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  vnet_cidr           = "10.10.0.0/16"
+  tags                = local.tags
+}
+
+output "vnet_id" {
+  value = module.network.vnet_id
+}
