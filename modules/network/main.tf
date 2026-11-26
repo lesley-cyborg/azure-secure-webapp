@@ -47,7 +47,7 @@ resource "azurerm_network_security_group" "app" {
   # Azure DNS must stay reachable or private endpoint names won't resolve
   security_rule {
     name                       = "allow-azure-dns"
-    priority                   = 90
+    priority                   = 100
     direction                  = "Outbound"
     access                     = "Allow"
     protocol                   = "*"
@@ -59,7 +59,7 @@ resource "azurerm_network_security_group" "app" {
 
   security_rule {
     name                       = "allow-data-tier"
-    priority                   = 100
+    priority                   = 110
     direction                  = "Outbound"
     access                     = "Allow"
     protocol                   = "Tcp"

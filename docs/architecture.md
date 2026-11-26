@@ -83,8 +83,8 @@ Subnets are /24 blocks derived with `cidrsubnet(vnet_cidr, 8, n)`, so subnet num
 
 | NSG | Priority | Direction | Action | Source to destination | Ports |
 |---|---|---|---|---|---|
-| app | 90 | Outbound | Allow | `snet-app` to `168.63.129.16` (Azure DNS) | 53 |
-| app | 100 | Outbound | Allow | `snet-app` to `snet-pe` | 1433, 443 |
+| app | 100 | Outbound | Allow | `snet-app` to `168.63.129.16` (Azure DNS) | 53 |
+| app | 110 | Outbound | Allow | `snet-app` to `snet-pe` | 1433, 443 |
 | app | 4000 | Outbound | Deny | any to `VirtualNetwork` | any |
 | pe | 100 | Inbound | Allow | `snet-app` to `snet-pe` | 1433, 443 |
 | pe | 4000 | Inbound | Deny | any to any | any |
