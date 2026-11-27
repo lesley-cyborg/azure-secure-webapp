@@ -112,6 +112,20 @@ module "app" {
   key_vault_uri       = module.data.key_vault_uri
   sql_server_fqdn     = module.data.sql_server_fqdn
   tags                = local.tags
+  enable_diag         = true # lab only: turn off before real use.
+}
+
+module "diagnostics" {
+  source = "../../modules/diagnostics"
+
+  workload            = var.workload
+  env                 = var.env
+  region_code         = var.region_code
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  key_vault_id        = module.data.key_vault_id
+  app_id              = module.app.app_id
+  tags                = local.tags
 }
 
 output "app_name" {

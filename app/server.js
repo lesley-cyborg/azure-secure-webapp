@@ -72,7 +72,7 @@ async function keyVaultList() {
 
 http
   .createServer(async (req, res) => {
-    if (req.url === "/diag") {
+    if (process.env.ENABLE_DIAG === "true" && req.url === "/diag") {
       const body = {
         dns: await Promise.all([lookup(sqlHost), lookup(kvHost)]),
         tcp: await Promise.all([tcp(sqlHost, 1433), tcp(kvHost, 443)]),

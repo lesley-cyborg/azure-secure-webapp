@@ -42,3 +42,8 @@ variable "sku_name" {
 variable "tags" {
   type = map(string)
 }
+
+variable "enable_diag" {
+  type    = bool
+  default = false
+}
