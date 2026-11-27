@@ -99,6 +99,27 @@ module "data" {
   tags                = local.tags
 }
 
+module "app" {
+  source = "../../modules/app"
+
+  workload            = var.workload
+  env                 = var.env
+  region_code         = var.region_code
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  app_subnet_id       = module.network.app_subnet_id
+  key_vault_id        = module.data.key_vault_id
+  key_vault_uri       = module.data.key_vault_uri
+  sql_server_fqdn     = module.data.sql_server_fqdn
+  tags                = local.tags
+}
+
+output "app_name" {
+  value = module.app.app_name
+}
+
+
+
 resource "azurerm_consumption_budget_resource_group" "dev" {
   name              = "budget-portal-dev"
   resource_group_id = azurerm_resource_group.main.id
@@ -136,4 +157,8 @@ resource "azurerm_consumption_budget_resource_group" "dev" {
 
 output "vnet_id" {
   value = module.network.vnet_id
+}
+
+output "app_url" {
+  value = "https://${module.app.default_hostname}"
 }

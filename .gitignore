@@ -5,3 +5,4 @@
 !*.tfvars.example
 tfplan
 crash.log
+app.zip
