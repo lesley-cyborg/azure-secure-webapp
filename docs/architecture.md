@@ -17,7 +17,7 @@ This repository implements that environment as Terraform, built as reusable modu
 flowchart TB
   U(["Internet users"]) -->|HTTPS| APP
 
-  subgraph RG["Resource group: rg-portal-dev-uks"]
+  subgraph RG["Resource group: rg-portal-dev-san"]
     APP["App Service<br/>system-assigned managed identity"]
 
     subgraph VNET["vnet-portal-dev-uks  10.10.0.0/16"]
@@ -53,7 +53,7 @@ Only components marked **Done** are deployed by the code in this repo today.
 |---|---|---|
 | 1 | Hardened remote state (storage account, Entra auth, versioning) | Done |
 | 2 | VNet, subnets, per-tier NSGs (`modules/network`) | Done |
-| 3 | Azure SQL, Key Vault, private endpoints, private DNS | Planned |
+| 3 | Azure SQL, Key Vault, private endpoints, private DNS | Done |
 | 4 | App Service with managed identity and VNet integration | Planned |
 | 5 | Diagnostics, budget alert, hardening review | Planned |
 
@@ -105,7 +105,7 @@ The explicit deny rules at 4000 are required because Azure's default `AllowVnetI
 
 ## Naming and tagging
 
-Names follow `{type}-{workload}-{env}-{region_code}`, for example `rg-portal-dev-uks` and `vnet-portal-dev-uks`. Storage account names omit hyphens and add a random suffix because they must be globally unique, lowercase, and at most 24 characters.
+Names follow `{type}-{workload}-{env}-{region_code}`, for example `rg-portal-dev-san` and `vnet-portal-dev-san`. Storage account names omit hyphens and add a random suffix because they must be globally unique, lowercase, and at most 24 characters.
 
 Required tags on every resource: `owner`, `env`, `managed-by`. Tags are defined once in `locals` and passed down to modules.
 
