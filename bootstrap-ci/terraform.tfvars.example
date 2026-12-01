@@ -1,0 +1,4 @@
+subscription_id            = "your-subscription-id"
+github_owner               = "your-github-username"
+state_resource_group_name  = "rg-portal-tfstate-uks"
+state_storage_account_name = "your-state-storage-account-name"

@@ -1,0 +1,46 @@
+name: oidc-check
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to test
+        type: choice
+        options: [dev, stage, prod]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  whoami:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      STATE_ACCOUNT: ${{ vars.TFSTATE_STORAGE_ACCOUNT }}
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Positive test (own resource group and state container)
+        run: |
+          az group show -n "rg-portal-${ENVIRONMENT}-san" --query name -o tsv
+          az storage blob list --account-name "$STATE_ACCOUNT" -c "tfstate-${ENVIRONMENT}" --auth-mode login -o none
+          echo "OK: own resource group and own state container reachable"
+
+      - name: Negative test (another environment must be denied)
+        run: |
+          if [ "$ENVIRONMENT" = "dev" ]; then OTHER=stage; else OTHER=dev; fi
+          if az group update -n "rg-portal-${OTHER}-san" --set tags.probe=1 -o none 2>/dev/null; then
+            echo "FAIL: write to ${OTHER} resource group succeeded"; exit 1
+          fi
+          echo "OK: write to ${OTHER} resource group denied"
+          if az storage blob list --account-name "$STATE_ACCOUNT" -c "tfstate-${OTHER}" --auth-mode login -o none 2>/dev/null; then
+            echo "FAIL: ${OTHER} state container readable"; exit 1
+          fi
+          echo "OK: ${OTHER} state container denied"
