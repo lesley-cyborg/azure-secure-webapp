@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.9"
+  required_version = ">= 1.11"
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
@@ -11,8 +11,8 @@ terraform {
   backend "azurerm" {
     resource_group_name  = "rg-portal-tfstate-uks"
     storage_account_name = "stportaltfstatebvuw"
-    container_name       = "tfstate"
-    key                  = "dev/terraform.tfstate"
+    container_name       = "tfstate-dev"
+    key                  = "terraform.tfstate"
     use_azuread_auth     = true
   }
 }
@@ -34,10 +34,8 @@ locals {
   }
 }
 
-resource "azurerm_resource_group" "main" {
-  name     = "rg-${var.workload}-${var.env}-${var.region_code}"
-  location = var.location
-  tags     = local.tags
+data "azurerm_resource_group" "main" {
+  name = "rg-${var.workload}-${var.env}-${var.region_code}"
 }
 
 module "network" {
@@ -46,18 +44,20 @@ module "network" {
   workload            = var.workload
   env                 = var.env
   region_code         = var.region_code
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
+  location            = data.azurerm_resource_group.main.location
+  resource_group_name = data.azurerm_resource_group.main.name
   vnet_cidr           = "10.10.0.0/16"
   tags                = local.tags
 }
 
 variable "alert_email" {
-  type = string
+  type      = string
+  sensitive = true
 }
 
 variable "entra_admin_login" {
-  type = string
+  type      = string
+  sensitive = true
 }
 
 variable "budget_start_date" {
@@ -85,17 +85,20 @@ variable "region_code" {
   default = "san"
 }
 
+variable "entra_admin_object_id" { type = string }
+
 module "data" {
   source = "../../modules/data"
 
   workload            = var.workload
   env                 = var.env
   region_code         = var.region_code
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
+  location            = data.azurerm_resource_group.main.location
+  resource_group_name = data.azurerm_resource_group.main.name
   vnet_id             = module.network.vnet_id
   pe_subnet_id        = module.network.pe_subnet_id
   entra_admin_login   = var.entra_admin_login
+  entra_admin_object_id = var.entra_admin_object_id
   tags                = local.tags
 }
 
@@ -105,8 +108,8 @@ module "app" {
   workload            = var.workload
   env                 = var.env
   region_code         = var.region_code
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
+  location            = data.azurerm_resource_group.main.location
+  resource_group_name = data.azurerm_resource_group.main.name
   app_subnet_id       = module.network.app_subnet_id
   key_vault_id        = module.data.key_vault_id
   key_vault_uri       = module.data.key_vault_uri
@@ -121,8 +124,8 @@ module "diagnostics" {
   workload            = var.workload
   env                 = var.env
   region_code         = var.region_code
-  location            = azurerm_resource_group.main.location
-  resource_group_name = azurerm_resource_group.main.name
+  location            = data.azurerm_resource_group.main.location
+  resource_group_name = data.azurerm_resource_group.main.name
   key_vault_id        = module.data.key_vault_id
   app_id              = module.app.app_id
   tags                = local.tags
@@ -136,7 +139,7 @@ output "app_name" {
 
 resource "azurerm_consumption_budget_resource_group" "dev" {
   name              = "budget-portal-dev"
-  resource_group_id = azurerm_resource_group.main.id
+  resource_group_id = data.azurerm_resource_group.main.id
   amount            = 20
   time_grain        = "Monthly"
 

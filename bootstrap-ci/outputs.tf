@@ -9,3 +9,7 @@ output "deploy_client_ids" {
 output "state_storage_account" {
   value = var.state_storage_account_name
 }
+
+output "plan_client_id" {
+  value = azurerm_user_assigned_identity.plan.client_id
+}

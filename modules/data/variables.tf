@@ -31,6 +31,8 @@ variable "entra_admin_login" {
   description = "UPN of the Entra identity that administers SQL"
 }
 
+variable "entra_admin_object_id" { type = string }
+
 variable "tags" {
   type = map(string)
 }
