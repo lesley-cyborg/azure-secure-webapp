@@ -72,7 +72,7 @@ resource "azurerm_federated_identity_credential" "deploy" {
   user_assigned_identity_id = azurerm_user_assigned_identity.deploy[each.key].id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.github_owner}/${var.github_repo}:environment:${each.key}"
+  subject                   = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}:environment:${each.key}"
 
   #checkov:skip=CKV_AZURE_59: Laptop and GitHub-hosted runners need public reachability. Prod: self-hosted runners in VNet + private endpoint.
   #checkov:skip=CKV_AZURE_33: Queue service is unused.
@@ -133,7 +133,7 @@ resource "azurerm_federated_identity_credential" "plan" {
   user_assigned_identity_id = azurerm_user_assigned_identity.plan.id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:${var.github_owner}/${var.github_repo}:pull_request"
+subject                     = "repo:${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}:pull_request"
 }
 
 resource "azurerm_role_assignment" "plan_reader" {
