@@ -43,4 +43,4 @@ variable "state_storage_account_name" {
 }
 
 variable "github_owner_id" { type = string }
-variable "github_repo_id"  { type = string }
+variable "github_repo_id" { type = string }
