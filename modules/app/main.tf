@@ -15,6 +15,17 @@ resource "azurerm_service_plan" "this" {
   os_type             = "Linux"
   sku_name            = var.sku_name
   tags                = var.tags
+
+  lifecycle {
+    precondition {
+      condition     = var.env != "prod" || !startswith(var.sku_name, "B")
+      error_message = "Production must not use Basic SKUs: no zone redundancy or scale-out."
+    }
+  }
+
+  #checkov:skip=CKV_AZURE_211: Dev uses B1 as a deliberate cost choice. A precondition blocks Basic SKUs when env is prod. Prod: Premium v3.
+  #checkov:skip=CKV_AZURE_212: Dev runs a single instance for cost. Prod: at least two instances.
+  #checkov:skip=CKV_AZURE_225: Zone redundancy needs Premium v3. Prod: zone redundant.
 }
 
 resource "azurerm_linux_web_app" "this" {
@@ -32,11 +43,13 @@ resource "azurerm_linux_web_app" "this" {
   }
 
   site_config {
-    always_on              = true
-    ftps_state             = "Disabled"
-    minimum_tls_version    = "1.2"
-    http2_enabled          = true
-    vnet_route_all_enabled = true
+    always_on                         = true
+    ftps_state                        = "Disabled"
+    minimum_tls_version               = "1.2"
+    http2_enabled                     = true
+    vnet_route_all_enabled            = true
+    health_check_path                 = "/health"
+    health_check_eviction_time_in_min = 10
 
     application_stack {
       node_version = "22-lts"
@@ -49,7 +62,24 @@ resource "azurerm_linux_web_app" "this" {
     ENABLE_DIAG = tostring(var.enable_diag)
   }
 
+  logs {
+    detailed_error_messages = true
+    failed_request_tracing  = true
+    http_logs {
+      file_system {
+        retention_in_days = 7
+        retention_in_mb   = 35
+      }
+    }
+  }
+
   tags = var.tags
+
+  #checkov:skip=CKV_AZURE_222: Public front door by design. Compensating controls: HTTPS-only, TLS 1.2, FTP/SCM basic auth off. Prod: Front Door + access restrictions.
+  #checkov:skip=CKV_AZURE_13: Sample app has no end users. Add Entra auth when user-facing.
+  #checkov:skip=CKV_AZURE_17: Browser clients. Mutual TLS not applicable.
+  #checkov:skip=CKV_AZURE_88: Stateless app, no persistent file share needed.
+  # ...
 }
 
 resource "azurerm_role_assignment" "kv_secrets_user" {

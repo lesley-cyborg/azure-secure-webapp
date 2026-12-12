@@ -75,10 +75,6 @@ variable "env" {
   default = "dev"
 }
 
-variable "location" {
-  type    = string
-  default = "southafricanorth"
-}
 
 variable "region_code" {
   type    = string
@@ -90,16 +86,16 @@ variable "entra_admin_object_id" { type = string }
 module "data" {
   source = "../../modules/data"
 
-  workload            = var.workload
-  env                 = var.env
-  region_code         = var.region_code
-  location            = data.azurerm_resource_group.main.location
-  resource_group_name = data.azurerm_resource_group.main.name
-  vnet_id             = module.network.vnet_id
-  pe_subnet_id        = module.network.pe_subnet_id
-  entra_admin_login   = var.entra_admin_login
+  workload              = var.workload
+  env                   = var.env
+  region_code           = var.region_code
+  location              = data.azurerm_resource_group.main.location
+  resource_group_name   = data.azurerm_resource_group.main.name
+  vnet_id               = module.network.vnet_id
+  pe_subnet_id          = module.network.pe_subnet_id
+  entra_admin_login     = var.entra_admin_login
   entra_admin_object_id = var.entra_admin_object_id
-  tags                = local.tags
+  tags                  = local.tags
 }
 
 module "app" {

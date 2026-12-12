@@ -87,12 +87,19 @@ resource "azurerm_storage_account" "tfstate" {
   }
 
   tags = local.tags
+
+  #checkov:skip=CKV_AZURE_59: State must be reachable from the operator laptop and GitHub-hosted runners. Entra auth required, per-env container RBAC. Prod: self-hosted runners and private endpoint.
+  #checkov:skip=CKV2_AZURE_33: Same reason as CKV_AZURE_59. Prod: private endpoint.
+  #checkov:skip=CKV_AZURE_33: Queue service is not used.
+  #checkov:skip=CKV2_AZURE_1: Microsoft-managed keys are acceptable for lab state. Prod: customer-managed keys for regulated data.
 }
 
 resource "azurerm_storage_container" "tfstate" {
   name                  = "tfstate"
   storage_account_id    = azurerm_storage_account.tfstate.id
   container_access_type = "private"
+
+  #checkov:skip=CKV2_AZURE_21: Deferred. Blob read auditing needs a diagnostic setting to Log Analytics in the observability milestone. Tracking issue <link>.
 }
 
 # Your identity needs data-plane rights to read/write state blobs

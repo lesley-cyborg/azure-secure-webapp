@@ -27,6 +27,11 @@ data "azurerm_client_config" "current" {}
 data "azurerm_storage_account" "state" {
   name                = var.state_storage_account_name
   resource_group_name = var.state_resource_group_name
+
+  #checkov:skip=CKV_AZURE_59: Laptop and GitHub-hosted runners need public reachability. Prod: self-hosted runners in VNet + private endpoint.
+  #checkov:skip=CKV_AZURE_33: Queue service is unused.
+  #checkov:skip=CKV2_AZURE_1: Microsoft-managed keys fine for lab. Customer-managed keys for regulated data.
+  # ...
 }
 
 locals {
@@ -68,6 +73,11 @@ resource "azurerm_federated_identity_credential" "deploy" {
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
   subject                   = "repo:${var.github_owner}/${var.github_repo}:environment:${each.key}"
+
+  #checkov:skip=CKV_AZURE_59: Laptop and GitHub-hosted runners need public reachability. Prod: self-hosted runners in VNet + private endpoint.
+  #checkov:skip=CKV_AZURE_33: Queue service is unused.
+  #checkov:skip=CKV2_AZURE_1: Microsoft-managed keys fine for lab. Customer-managed keys for regulated data.
+  # ...
 }
 
 # --- State isolation: one container per environment ---
@@ -76,6 +86,9 @@ resource "azurerm_storage_container" "env_state" {
   name                  = "tfstate-${each.key}"
   storage_account_id    = data.azurerm_storage_account.state.id
   container_access_type = "private"
+
+  #checkov:skip=CKV2_AZURE_21: Blob read auditing via diagnostic setting deferred to M6. Tracked in GitHub Issues.
+  # ...
 }
 
 # --- Permissions ---
