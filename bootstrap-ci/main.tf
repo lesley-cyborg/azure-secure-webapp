@@ -62,12 +62,12 @@ resource "azurerm_user_assigned_identity" "deploy" {
 
 # GitHub OIDC: only jobs running in this repo AND this environment can use it
 resource "azurerm_federated_identity_credential" "deploy" {
-  for_each  = local.envs
-  name      = "github-${each.key}"
+  for_each                  = local.envs
+  name                      = "github-${each.key}"
   user_assigned_identity_id = azurerm_user_assigned_identity.deploy[each.key].id
-  audience  = ["api://AzureADTokenExchange"]
-  issuer    = "https://token.actions.githubusercontent.com"
-  subject   = "repo:${var.github_owner}/${var.github_repo}:environment:${each.key}"
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${var.github_owner}/${var.github_repo}:environment:${each.key}"
 }
 
 # --- State isolation: one container per environment ---
@@ -106,4 +106,32 @@ resource "azurerm_role_assignment" "state" {
   scope                = azurerm_storage_container.env_state[each.key].id
   role_definition_name = "Storage Blob Data Contributor"
   principal_id         = azurerm_user_assigned_identity.deploy[each.key].principal_id
+}
+
+resource "azurerm_user_assigned_identity" "plan" {
+  name                = "id-gha-${var.workload}-plan"
+  resource_group_name = azurerm_resource_group.ci.name
+  location            = azurerm_resource_group.ci.location
+  tags                = merge(local.tags, { env = "shared" })
+}
+
+resource "azurerm_federated_identity_credential" "plan" {
+  name                      = "github-pull-request"
+  user_assigned_identity_id = azurerm_user_assigned_identity.plan.id
+  audience                  = ["api://AzureADTokenExchange"]
+  issuer                    = "https://token.actions.githubusercontent.com"
+  subject                   = "repo:${var.github_owner}/${var.github_repo}:pull_request"
+}
+
+resource "azurerm_role_assignment" "plan_reader" {
+  scope                = "/subscriptions/${var.subscription_id}"
+  role_definition_name = "Reader"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
+}
+
+resource "azurerm_role_assignment" "plan_state" {
+  for_each             = local.envs
+  scope                = azurerm_storage_container.env_state[each.key].id
+  role_definition_name = "Storage Blob Data Reader"
+  principal_id         = azurerm_user_assigned_identity.plan.principal_id
 }

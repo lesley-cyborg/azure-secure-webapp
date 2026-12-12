@@ -25,7 +25,7 @@ resource "azurerm_mssql_server" "this" {
 
   azuread_administrator {
     login_username              = var.entra_admin_login
-    object_id                   = data.azurerm_client_config.current.object_id
+    object_id                   = var.entra_admin_object_id
     azuread_authentication_only = true
   }
 
