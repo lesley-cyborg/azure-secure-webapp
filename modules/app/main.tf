@@ -48,8 +48,8 @@ resource "azurerm_linux_web_app" "this" {
     minimum_tls_version               = "1.2"
     http2_enabled                     = true
     vnet_route_all_enabled            = true
-    health_check_path                 = "/health"
-    health_check_eviction_time_in_min = 10
+    health_check_path                 = var.health_check_path
+    health_check_eviction_time_in_min = var.health_check_path == null ? null : 10
 
     application_stack {
       node_version = "22-lts"
@@ -73,12 +73,20 @@ resource "azurerm_linux_web_app" "this" {
     }
   }
 
+  lifecycle {
+    precondition {
+      condition     = var.env != "prod" || var.health_check_path != null
+      error_message = "Production must define a health check path."
+    }
+  }
+
   tags = var.tags
 
   #checkov:skip=CKV_AZURE_222: Public front door by design. Compensating controls: HTTPS-only, TLS 1.2, FTP/SCM basic auth off. Prod: Front Door + access restrictions.
   #checkov:skip=CKV_AZURE_13: Sample app has no end users. Add Entra auth when user-facing.
   #checkov:skip=CKV_AZURE_17: Browser clients. Mutual TLS not applicable.
   #checkov:skip=CKV_AZURE_88: Stateless app, no persistent file share needed.
+  #checkov:skip=CKV_AZURE_213: Infrastructure-only milestone (M3); no application deployed. Health check is enabled in M5 alongside the deployment smoke test. Guarded by precondition: prod requires a path.
   # ...
 }
 

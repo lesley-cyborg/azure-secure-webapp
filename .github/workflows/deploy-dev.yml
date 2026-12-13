@@ -1,0 +1,47 @@
+name: deploy-dev
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**']          # fine here: this is a deploy trigger, NOT a required status check
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dev            # gives the environment:dev OIDC subject
+    env:
+      APP_NAME: app-portal-dev-san-5jlr
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: azure/login@v2   # git ls-remote --tags https://github.com/Azure/login refs/tags/v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_DEV }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Package app
+        run: |
+          cd app
+          zip -r ../app.zip .
+          cd .. && ls -la app.zip
+
+      - uses: azure/webapps-deploy@<VERIFIED_SHA>  # git ls-remote --tags https://github.com/Azure/webapps-deploy refs/tags/v3
+        with:
+          app-name: ${{ env.APP_NAME }}
+          package: app.zip
+
+      - name: Smoke test /health
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://${APP_NAME}.azurewebsites.net/health" || true)
+            if [ "$code" = "200" ]; then echo "healthy after ${i} attempts"; exit 0; fi
+            echo "attempt ${i}: ${code}"; sleep 10
+          done
+          echo "health never returned 200"; exit 1

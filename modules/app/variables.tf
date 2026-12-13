@@ -48,3 +48,8 @@ variable "enable_diag" {
   default = false
 }
 
+variable "health_check_path" {
+  type        = string
+  default     = null
+  description = "HTTP path App Service probes. Null until an application is deployed (M5)."
+}
