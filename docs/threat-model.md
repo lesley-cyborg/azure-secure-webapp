@@ -17,7 +17,7 @@ maps to a row here or in `checkov-decisions.md`.
 
 | Identity | Subject | Roles |
 |---|---|---|
-| `id-gha-portal-plan` | `repo:…@<ownerId>/…@<repoId>:pull_request` | Reader (sub); Storage Blob Data Reader (state containers) |
+| `id-gha-portal-plan` | `repo:…@<ownerId>/…@<repoId>:pull_request` | Reader (sub); App Service auth-settings list action (dev RG); Storage Blob Data Reader (state containers) |
 | `id-gha-portal-<env>` | `repo:…@<ownerId>/…@<repoId>:environment:<env>` | Contributor + RBAC Administrator on own RG; Storage Blob Data Contributor on own container; Reader (sub) |
 
 Approval is enforced by **Entra**: GitHub mints an `environment:<env>` subject only for a job

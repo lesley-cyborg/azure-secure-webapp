@@ -69,7 +69,7 @@ Two identity classes, separated by the OIDC **subject** claim:
 
 | Identity | Federated subject | Permissions |
 |---|---|---|
-| `id-gha-portal-plan` | `repo:…@<ownerId>/…@<repoId>:pull_request` | `Reader` (subscription), `Storage Blob Data Reader` (state) |
+| `id-gha-portal-plan` | `repo:…@<ownerId>/…@<repoId>:pull_request` | `Reader` (subscription), App Service auth-settings list action (dev RG), `Storage Blob Data Reader` (state) |
 | `id-gha-portal-dev` | `repo:…@<ownerId>/…@<repoId>:environment:dev` | `Contributor` + `RBAC Administrator` on `rg-portal-dev-san`; `Storage Blob Data Contributor` on `tfstate-dev` |
 
 `stage` and `prod` have their own identities, resource groups and state containers.
