@@ -25,11 +25,16 @@ resource "azurerm_mssql_server" "this" {
 
   azuread_administrator {
     login_username              = var.entra_admin_login
-    object_id                   = var.entra_admin_object_id
+    object_id                   = trimspace(var.entra_admin_object_id)
     azuread_authentication_only = true
   }
 
   tags = var.tags
+
+  #checkov:skip=CKV2_AZURE_2: Deferred to the Defender for SQL work in Project 5. Tracking issue <link>.
+  #checkov:skip=CKV_AZURE_23: Auditing to Log Analytics deferred to M6. Tracked in GitHub Issues.
+  #checkov:skip=CKV_AZURE_24: Vulnerability assessment deferred to Project 5 (Defender). Tracked in GitHub Issues.
+  # ...
 }
 
 resource "azurerm_mssql_database" "this" {
@@ -41,6 +46,10 @@ resource "azurerm_mssql_database" "this" {
   max_size_gb                 = 2
   storage_account_type        = "Local"
   tags                        = var.tags
+
+  #checkov:skip=CKV_AZURE_229: Zone redundancy costs more. Prod sets zone_redundant = true.
+  #checkov:skip=CKV_AZURE_224: Ledger is for tamper-evidence use cases and is irreversible.
+  # ...
 }
 
 # --- Key Vault (name max 24 chars: keep workload/env short) ---

@@ -1,3 +1,4 @@
 subscription_id   = "<your subscription id>"
 alert_email       = "<your email>"
 entra_admin_login = "<your UPN>"
+entra_admin_object_id = "<your entra admin object id>"

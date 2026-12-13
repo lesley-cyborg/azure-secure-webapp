@@ -47,3 +47,4 @@ variable "enable_diag" {
   type    = bool
   default = false
 }
+

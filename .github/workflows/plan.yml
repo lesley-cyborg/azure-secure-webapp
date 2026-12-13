@@ -1,0 +1,21 @@
+name: terraform-plan
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  terraform:
+    uses: lesley-cyborg/cicd-platform/.github/workflows/terraform-ci.yml@v1.2.0
+    with:
+      working-directory: envs/dev
+      client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+      tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      entra-admin-object-id: ${{ vars.ENTRA_ADMIN_OBJECT_ID }}
+    secrets:
+      alert-email: ${{ secrets.ALERT_EMAIL }}
+      entra-admin-login: ${{ secrets.ENTRA_ADMIN_LOGIN }}
+      
