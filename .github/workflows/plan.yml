@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   terraform:
-    uses: lesley-cyborg/cicd-platform/.github/workflows/terraform-ci.yml@v1.2.0
+    uses: lesley-cyborg/cicd-platform/.github/workflows/terraform-ci.yml@v1.2.1
     with:
       working-directory: envs/dev
       client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}

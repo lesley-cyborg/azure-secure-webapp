@@ -1,145 +1,192 @@
 # azure-secure-webapp
 
-A secure multi-tier web application on Azure, built entirely with Terraform. The data tier has no public endpoints, nothing authenticates with a password or key, and every resource is named, tagged, and costed.
+A hardened Azure web platform, provisioned **only** through a gated CI/CD pipeline.
+No `terraform apply` from a laptop. No Azure credentials stored in GitHub.
 
-> Personal portfolio project. Built to practice Infrastructure as Code and Azure security design, not a production system.
+This repo is the first consumer of [`cicd-platform`](https://github.com/lesley-cyborg/cicd-platform),
+a reusable-workflow centre. All pipeline logic lives there, pinned to a release tag.
 
-## The problem
+## Problems this solves
 
-A fintech startup is moving an internal customer portal to Azure. The auditor requires no publicly reachable database, no secrets in code or configuration, enforced network segmentation, and every resource traceable to an owner and environment.
+| Real problem | How this repo fixes it |
+|---|---|
+| Someone applies from a laptop with a long-lived service principal secret; nobody reviews it | Apply runs only in CI, only after a human approves the `dev` environment |
+| Two engineers apply at once and corrupt state | Remote state in Azure Storage with a blob lease lock; `concurrency` group per environment |
+| A GitHub secret leaks and grants permanent subscription access | OIDC federation — short-lived tokens, nothing to leak or rotate |
+| Reviewers approve a PR without seeing what changes in Azure | Read-only `terraform plan` posted to the PR job summary |
+| A PR author runs arbitrary code with cloud write access | PR plans use a **read-only** identity bound to the `pull_request` subject |
+| "Who deployed this and what exactly is running?" | Every change is a commit → PR → reviewed plan → approved apply |
 
 ## Architecture
 
+### Delivery pipeline
+
 ```mermaid
 flowchart LR
-  U(["Internet"]) -->|HTTPS| APP["App Service<br/>managed identity"]
-  APP -->|VNet integration| A["snet-app 10.10.1.0/24"]
-  A -->|1433| P1["Private endpoint: SQL"]
-  A -->|443| P2["Private endpoint: Key Vault"]
-  P1 --> SQL["Azure SQL<br/>public access off"]
-  P2 --> KV["Key Vault<br/>public access off"]
-  DNS["Private DNS zones"] -.-> P1
-  DNS -.-> P2
+  PR[Pull request] --> S[static: fmt, validate, tflint, checkov]
+  S --> P[plan: identity=plan, subject=pull_request, READ-ONLY]
+  P --> R[Reviewer reads plan in PR summary]
+  R --> M[Merge to main]
+  M --> G{dev environment approval}
+  G --> A[apply: identity=dev, subject=environment:dev]
+  A --> ST[(Remote state, blob lease lock)]
 ```
 
-Full design, address plan, NSG rules, and decisions: [docs/architecture.md](docs/architecture.md).
+Static checks need no cloud credentials, so they run first and fail fast. The plan job
+authenticates as a read-only identity. The apply job authenticates as a write identity
+whose federated credential only accepts tokens minted **after** the environment approval.
 
-## What it demonstrates
+### Infrastructure (dev)
 
-- **Network segmentation:** VNet with two subnets and per-tier NSGs that deny by default
-- **Private connectivity:** private endpoints and private DNS zones for Azure SQL and Key Vault, with public access disabled
-- **Passwordless design:** system-assigned managed identity, RBAC, Entra-only SQL authentication, no storage account keys
-- **Reusable modules:** `network`, `data`, and `app` modules driven by variables, with names and tags built in one place
-- **Safe state handling:** remote state in a hardened, versioned, Entra-authenticated storage account with locking
-- **Cost control:** a budget alert, serverless SQL with auto-pause, and an environment designed to be destroyed and rebuilt
-
-## Repository structure
-
-```
-.
-├── bootstrap/          # creates the state storage (local state, run once)
-├── envs/
-│   └── dev/            # environment entry point and remote backend
-├── modules/
-│   ├── network/        # VNet, subnets, NSGs
-│   ├── data/           # SQL, Key Vault, private DNS, private endpoints
-│   ├── app/            # App Service, managed identity, RBAC
-│   └── diagnostics/    # Log Analytics and diagnostic settings (in progress)
-├── app/                # small Node.js probe used to verify private connectivity
-├── docs/
-│   ├── architecture.md
-│   └── skills-mapping.md
-└── README.md
+```mermaid
+flowchart TB
+  U([Internet user]) -->|HTTPS only, TLS 1.2| APP["App Service<br/>app-portal-dev-san"]
+  subgraph VNET["vnet-portal-dev-san 10.10.0.0/16"]
+    subgraph SAPP["snet-app 10.10.1.0/24 (delegated)"]
+      APP
+    end
+    subgraph SPE["snet-pe 10.10.2.0/24"]
+      PEKV["Private Endpoint: vault"]
+      PESQL["Private Endpoint: sqlServer"]
+    end
+  end
+  APP -->|443| PEKV
+  APP -->|1433| PESQL
+  PEKV --> KV[("Key Vault<br/>public access disabled")]
+  PESQL --> SQL[("Azure SQL DB serverless<br/>public access disabled")]
+  APP --> LOG["Log Analytics<br/>0.5 GB/day cap"]
+  KV --> LOG
 ```
 
-## Prerequisites
+App Service is VNet-integrated with `vnet_route_all_enabled`. NSGs allow only
+app-tier → data-tier on 443/1433, allow Azure DNS, and deny other VNet outbound.
+Key Vault and SQL have public network access disabled and are reachable only via
+private endpoints. SQL uses Entra-only authentication.
 
-- An Azure subscription where you can create role assignments (Owner)
-- Azure CLI, signed in with `az login`
-- Terraform 1.9 or later
-- PowerShell (commands below use it)
+## How plan and apply work
 
-## Getting started
+Two identity classes, separated by the OIDC **subject** claim:
 
-**1. Bootstrap the remote state (one time)**
+| Identity | Federated subject | Permissions |
+|---|---|---|
+| `id-gha-portal-plan` | `repo:…@<ownerId>/…@<repoId>:pull_request` | `Reader` (subscription), `Storage Blob Data Reader` (state) |
+| `id-gha-portal-dev` | `repo:…@<ownerId>/…@<repoId>:environment:dev` | `Contributor` + `RBAC Administrator` on `rg-portal-dev-san`; `Storage Blob Data Contributor` on `tfstate-dev` |
+
+`stage` and `prod` have their own identities, resource groups and state containers.
+
+**The approval gate is enforced by Entra, not by YAML.** GitHub only issues an
+`environment:dev` subject to a job that passed that environment's protection rules,
+and the dev credential accepts only that subject. Editing a workflow cannot forge it.
+
+- `plan.yml` — on `pull_request`. No environment (so plans never wait for approval). Runs `-lock=false` because a reader cannot take a state lease.
+- `apply.yml` — on push to `main` and `workflow_dispatch`. `environment: dev`, `concurrency` group prevents parallel applies, re-plans then applies the saved plan.
+- `oidc-check.yml` — manual positive/negative proof that each identity can reach its own scope and is denied elsewhere.
+
+Resource groups are created by `bootstrap-ci` and consumed here as a **data source**, so
+`terraform destroy` removes the workload but never the group holding the pipeline's
+role assignments.
+
+## Layout
+
+```
+bootstrap-ci/          identities, resource groups, state containers, RBAC (remote state)
+envs/dev/              dev composition + backend config
+modules/
+  network/             VNet, subnets, NSGs
+  app/                 App Service plan + Linux web app
+  data/                Key Vault, Azure SQL, private endpoints, DNS
+  diagnostics/         Log Analytics + diagnostic settings
+.github/workflows/     plan.yml, apply.yml, oidc-check.yml
+docs/                  threat-model.md, checkov-decisions.md, adr/
+```
+
+## Quickstart
 
 ```powershell
-cd bootstrap
-$env:TF_VAR_subscription_id = "<your-subscription-id>"
+# local read-only inspection (no apply from laptops)
+az login
+cd envs\dev
+Copy-Item terraform.tfvars.example terraform.tfvars   # fill in values
 terraform init
-terraform plan -out=tfplan
-terraform apply tfplan
-terraform output
+terraform validate
+terraform plan
 ```
 
-**2. Configure the dev environment**
+CI needs no local secrets. Repository **variables** hold the identity IDs; repository
+**secrets** hold only `ALERT_EMAIL` and `ENTRA_ADMIN_LOGIN`. Non-secret config is passed
+as `TF_VAR_*` so a clean clone can plan.
 
-Copy the three outputs into the `backend "azurerm"` block in `envs/dev/main.tf`. Backend blocks cannot use variables.
+## Security model
 
-```powershell
-cd ..\envs\dev
-Copy-Item terraform.tfvars.example terraform.tfvars   # then edit with your values
-```
+- **OIDC only.** No client secrets, no certificates, nothing to rotate.
+- **Least privilege per environment.** Write access scoped to one resource group and one state container.
+- **Read-only PR plans.** `terraform plan` can execute code (e.g. `data "external"`), so a PR-time identity must never hold write access.
+- **Immutable subjects.** Federated credentials trust GitHub's owner-ID/repo-ID form, resisting repo rename/transfer squatting.
+- **Pinned supply chain.** Callers pin `cicd-platform@vX.Y.Z`; third-party actions pinned to commit SHAs; Dependabot proposes bumps for human review.
+- **Explicit permissions.** The caller sets the `GITHUB_TOKEN` ceiling; no `secrets: inherit`.
+- **Injection-safe.** Inputs reach the shell through `env:`, never `${{ }}` interpolated into `run:`.
+- **Policy gates.** Checkov + TFLint + `fmt` + `validate` on every PR; suppressions carry written justifications (`docs/checkov-decisions.md`).
+- **Production guardrail.** A `precondition` blocks Basic App Service SKUs when `env == "prod"`.
 
-**3. Deploy**
+Known limitations are documented, not hidden — see [`docs/threat-model.md`](docs/threat-model.md).
 
-```powershell
-terraform init
-terraform plan -out=tfplan
-terraform apply tfplan
-```
+## Cost
 
-SQL provisioning is restricted in some regions for some subscriptions. If you see `ProvisioningDisabled`, change the `location` and `region_code` variable defaults and run again.
+Dev is a lab, sized for cost, not resilience:
 
-**4. Deploy the probe app and verify**
+| Choice | Why | Production change |
+|---|---|---|
+| App Service **B1**, single instance | Cheapest always-on tier | Premium v3 + zone redundancy + scale-out (enforced by precondition) |
+| SQL **serverless GP_S_Gen5_1**, 0.5–1 vCore, auto-pause 60 min | Bills only when used | Provisioned or higher serverless tier, zone-redundant |
+| Log Analytics **0.5 GB/day cap**, 30-day retention | Hard ingestion ceiling | Higher cap, longer retention |
+| No zone redundancy | Cost | `zone_redundant = true` |
 
-```powershell
-cd ..\..
-Compress-Archive -Path app\* -DestinationPath app.zip -Force
-az webapp deploy -g rg-portal-dev-san -n $(terraform -chdir=envs/dev output -raw app_name) --src-path app.zip --type zip
-Invoke-RestMethod "$(terraform -chdir=envs/dev output -raw app_url)/diag" | ConvertTo-Json -Depth 6
-```
+Estimated **~$1–1.50/day** while dev is up. Verify actual spend in Cost Management —
+don't trust an estimate. A **$20/month resource-group budget** with alerts is provisioned
+as a backstop.
 
-**5. Tear down when finished**
-
+**Tear down after each session:**
 ```powershell
 cd envs\dev
 terraform destroy
 ```
+The resource group survives (owned by `bootstrap-ci`). Key Vault has purge protection and
+7-day soft-delete; the random name suffix avoids collisions on rebuild.
 
-Private endpoints and the App Service plan bill continuously, so destroy the environment after each session. State lives in the separate bootstrap resource group and is not affected.
+## Results
 
-## Verification
+Measured on this repo:
 
-Checked from inside the VNet (through the app) and from outside (a laptop on the internet):
-
-| Check | Result |
+| Metric | Value |
 |---|---|
-| Private endpoints | `Succeeded` / `Approved` |
-| SQL and Key Vault public access | `Disabled` |
-| Key Vault from outside the VNet | `ForbiddenByConnection`, even with valid credentials |
-| Name resolution from outside | Public IP |
-| Name resolution from the app | `10.10.2.x` (private) |
-| App to SQL (1433) and Key Vault (443) | TCP connected |
-| App to Key Vault with managed identity | HTTP 200 |
+| Static gates (`fmt`, `validate`, TFLint, Checkov) | **24 s** |
+| Read-only plan incl. OIDC auth + state read | **23 s** |
+| Approved apply, 25 resources created | **6 m 03 s** (run 6 m 08 s) |
+| Checkov posture | **88 passed → 0 failed**, ~20 documented suppressions |
+| Plan correctness | `25 to add, 0 to change, 0 to destroy`; resource group absent from plan |
+| State growth after first pipeline apply | 325 B → **72,847 B** |
+| Azure credentials stored in GitHub | **0** |
 
-More detail and the fault-injection tests are in [docs/architecture.md](docs/architecture.md#11-verification-evidence).
+Incidents found and fixed by the pipeline (details in `docs/threat-model.md`):
+1. `AADSTS700213` — GitHub's immutable OIDC subject vs name-only federated credentials.
+2. `AzureCli Authorizer` fallback — a missing/scoped repository variable left `ARM_CLIENT_ID` blank.
+3. SQL Entra admin sourced from `azurerm_client_config.current` would have made the **pipeline identity** the database admin. Caught in plan review, fixed to a variable.
 
-## Cost
+### Verification status
 
-Left running 24/7 the dev environment is roughly $30 per month (two private endpoints, a B1 App Service plan, private DNS zones). It is meant to be destroyed after use. A $20 monthly budget alert is deployed with the environment. Figures are estimates, so check the Azure pricing calculator.
+Verified: static + plan green on PR; approved apply green on `main`; state written by CI;
+resources present in Azure; per-identity RBAC scopes confirmed via `az role assignment list`.
 
-## Known limitations
+Pending evidence (tracked, not claimed): required-status-check enforcement screenshot,
+`oidc-check` positive/negative run, and the subject-mismatch break test.
 
-- The app's identity is not yet mapped to a SQL database user. That needs an admin session from inside the VNet, so it will be handled by a VNet-connected CI/CD runner.
-- The `/diag` endpoint exposes internal addresses. It exists for verification only and is controlled by a setting.
-- Single region, no disaster recovery, manual deployment.
-- The state storage account relies on Entra authentication only, with no network firewall yet.
+## Docs
+
+- [Threat model](docs/threat-model.md)
+- [Checkov decisions](docs/checkov-decisions.md)
+- ADRs: [GitHub Actions](docs/adr/0001-github-actions-over-jenkins.md) · [OIDC](docs/adr/0002-oidc-over-client-secrets.md) · [Identity per environment](docs/adr/0003-one-identity-per-environment.md)
 
 ## Roadmap
 
-1. CI/CD with GitHub Actions, OIDC, plan and apply gates, and dev/stage/prod environments
-2. Containers and Kubernetes
-3. Observability and alerting
-4. Policy as code and Defender for Cloud
-5. High availability and disaster recovery
+M4 signed container images (SBOM + cosign) · M5 dev→stage→prod promotion with slot swap and
+rollback · M6 auditing + DORA metrics · self-hosted runner inside the VNet for data-plane access.
