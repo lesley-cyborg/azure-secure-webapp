@@ -142,6 +142,25 @@ resource "azurerm_role_assignment" "plan_reader" {
   principal_id         = azurerm_user_assigned_identity.plan.principal_id
 }
 
+resource "azurerm_role_definition" "plan_app_service_auth_reader" {
+  name        = "App Service Auth Settings Reader"
+  scope       = "/subscriptions/${var.subscription_id}"
+  description = "Allows the Terraform plan identity to read App Service authentication settings."
+
+  permissions {
+    actions     = ["Microsoft.Web/sites/config/list/action"]
+    not_actions = []
+  }
+
+  assignable_scopes = ["/subscriptions/${var.subscription_id}"]
+}
+
+resource "azurerm_role_assignment" "plan_app_service_auth_reader" {
+  scope              = azurerm_resource_group.env["dev"].id
+  role_definition_id = azurerm_role_definition.plan_app_service_auth_reader.role_definition_resource_id
+  principal_id       = azurerm_user_assigned_identity.plan.principal_id
+}
+
 resource "azurerm_role_assignment" "plan_state" {
   for_each             = local.envs
   scope                = azurerm_storage_container.env_state[each.key].id

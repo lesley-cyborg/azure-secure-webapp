@@ -16,7 +16,7 @@ Create **four** user-assigned managed identities in `rg-portal-ci-san`:
 
 | Identity | Subject | Scope |
 |---|---|---|
-| `id-gha-portal-plan` | `…:pull_request` | `Reader` (subscription), `Storage Blob Data Reader` (state) |
+| `id-gha-portal-plan` | `…:pull_request` | `Reader` (subscription), App Service auth-settings list action (dev RG), `Storage Blob Data Reader` (state) |
 | `id-gha-portal-dev` | `…:environment:dev` | `Contributor` + `RBAC Administrator` on `rg-portal-dev-san`; `Storage Blob Data Contributor` on `tfstate-dev` |
 | `id-gha-portal-stage` | `…:environment:stage` | same pattern, own RG + container |
 | `id-gha-portal-prod` | `…:environment:prod` | same pattern, own RG + container |
